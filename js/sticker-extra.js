@@ -1,38 +1,50 @@
-/* 表情库补充：除了传图片，还能粘贴图片链接、导入 .txt（一行一个链接） */
+/* 表情库补充：除了传图片，还能粘贴图片链接、导入 .txt / 表情包 .json
+   支持选择「导给我」还是「导给哥（对方）」 */
 (function () {
   'use strict';
 
-  function lib() {
-    try { if (typeof myStickerLibrary !== 'undefined' && Array.isArray(myStickerLibrary)) return myStickerLibrary; } catch (e) {}
-    if (!window.myStickerLibrary) window.myStickerLibrary = [];
-    return window.myStickerLibrary;
+  /* ============ 数据源 ============ */
+  function getLib(isPartner) {
+    try {
+      if (isPartner) {
+        if (typeof stickerLibrary !== 'undefined' && Array.isArray(stickerLibrary)) return stickerLibrary;
+        if (!Array.isArray(window.stickerLibrary)) window.stickerLibrary = [];
+        return window.stickerLibrary;
+      }
+      if (typeof myStickerLibrary !== 'undefined' && Array.isArray(myStickerLibrary)) return myStickerLibrary;
+      if (!Array.isArray(window.myStickerLibrary)) window.myStickerLibrary = [];
+      return window.myStickerLibrary;
+    } catch (e) {
+      return [];
+    }
   }
 
-  function save() {
+  function save(isPartner) {
+    var key = isPartner ? 'stickerLibrary' : 'myStickerLibrary';
     try {
       if (typeof throttledSaveData === 'function') throttledSaveData();
       else if (typeof window.throttledSaveData === 'function') window.throttledSaveData();
     } catch (e) {}
     try {
       if (window.localforage && typeof getStorageKey === 'function') {
-        window.localforage.setItem(getStorageKey('myStickerLibrary'), lib());
+        window.localforage.setItem(getStorageKey(key), getLib(isPartner));
       }
     } catch (e) {}
   }
 
-  function refresh() {
-    /* 表情面板的渲染函数是闭包内部的，只能靠点一下「我」这个 tab 来触发重绘 */
+  /* 表情面板的渲染函数在闭包里，只能点 tab 触发重绘 */
+  function refresh(isPartner) {
+    var tab = isPartner ? 'partner-sticker' : 'my-sticker';
     try {
-      var btn = document.querySelector('#user-sticker-picker .combo-tab-btn[data-tab="my-sticker"]');
-      if (btn) { btn.click(); return; }
+      var btn = document.querySelector('#user-sticker-picker .combo-tab-btn[data-tab="' + tab + '"]');
+      if (btn) { btn.click(); }
     } catch (e) {}
-    try { if (typeof renderMyStickerLibrary === 'function') renderMyStickerLibrary(); } catch (e) {}
   }
 
-  var IMG_EXT = ['png','jpg','jpeg','gif','webp','bmp','svg','avif'].join('|');
+  /* ============ 链接识别 ============ */
+  var IMG_EXT = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'avif'].join('|');
   var IMG_TAIL = '\\.(?:' + IMG_EXT + ')(?:\\?[^\\s]*)?';
 
-  /* 尽可能从一段文字里抽出图片地址：http、data:image、以及不带协议的域名路径 */
   function splitUrls(text) {
     var src = String(text || '').replace(/\uFEFF/g, '').replace(/\r\n?/g, '\n');
     var out = [], seen = {}, m;
@@ -47,12 +59,37 @@
     var reData = /data:image\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+/gi;
     while ((m = reData.exec(src))) push(m[0]);
 
-    var reHttp = /https?:\/\/[^\s,;，；、|"'<>《》【】（）()（）\[\]{}]+/gi;
+    var reHttp = /https?:\/\/[^\s,;，；、|"'<>《》【】（）()\[\]{}]+/gi;
     while ((m = reHttp.exec(src))) push(m[0]);
 
     var reBare = new RegExp('(?:^|[\\s,;，；、|"\'<>《》【】（）()\\[\\]{}])((?:[a-z0-9-]+\\.)+[a-z]{2,}\\/[^\\s,;，；、|"\'<>《》【】（）()\\[\\]{}]*' + IMG_TAIL + ')', 'gi');
     while ((m = reBare.exec(src))) push('https://' + m[1]);
 
+    return out;
+  }
+
+  /* 从各种图片包 JSON 里抽出所有图片地址 */
+  function parseStickerJSON(obj) {
+    var out = [];
+    function pickArr(arr) {
+      arr.forEach(function (v) {
+        if (typeof v === 'string') { if (v) out.push(v); }
+        else if (v && typeof v === 'object') {
+          var s = v.url || v.src || v.data || v.value || v.image || v.dataUrl || v.base64;
+          if (typeof s === 'string' && s) out.push(s);
+        }
+      });
+    }
+    if (Array.isArray(obj)) { pickArr(obj); return out; }
+    if (!obj || typeof obj !== 'object') return out;
+    var known = ['stickers', 'myStickerLibrary', 'stickerLibrary', 'list', 'items', 'data', 'images', 'stickersList'];
+    for (var i = 0; i < known.length; i++) {
+      if (Array.isArray(obj[known[i]])) { pickArr(obj[known[i]]); if (out.length) return out; }
+    }
+    var vals = Object.keys(obj).map(function (k) { return obj[k]; });
+    if (vals.length && vals.every(function (v) { return Array.isArray(v); })) {
+      vals.forEach(pickArr);
+    }
     return out;
   }
 
@@ -78,8 +115,7 @@
     r.readAsArrayBuffer(file);
   }
 
-
-  /* ---- 大图/图片包：先压小再入库 ---- */
+  /* ============ 图片压缩 ============ */
   function loadImg(src) {
     return new Promise(function (res, rej) {
       var i = new Image();
@@ -110,42 +146,33 @@
     }).catch(function () { return src; });
   }
 
-  /* 从各种图片包 JSON 里抽出所有图片地址 */
-  function parseStickerJSON(obj) {
-    var out = [];
-    function pickArr(arr) {
-      arr.forEach(function (v) {
-        if (typeof v === 'string') { if (v) out.push(v); }
-        else if (v && typeof v === 'object') {
-          var s = v.url || v.src || v.data || v.value || v.image || v.dataUrl || v.base64;
-          if (typeof s === 'string' && s) out.push(s);
-        }
-      });
-    }
-    if (Array.isArray(obj)) { pickArr(obj); return out; }
-    if (!obj || typeof obj !== 'object') return out;
-    var known = ['stickers', 'myStickerLibrary', 'stickerLibrary', 'list', 'items', 'data', 'images', 'stickersList'];
-    for (var i = 0; i < known.length; i++) {
-      if (Array.isArray(obj[known[i]])) { pickArr(obj[known[i]]); if (out.length) return out; }
-    }
-    var vals = Object.keys(obj).map(function (k) { return obj[k]; });
-    if (vals.length && vals.every(function (v) { return Array.isArray(v); })) {
-      vals.forEach(pickArr);
-    }
-    return out;
+  /* ============ 写入 ============ */
+  function addUrls(urls, isPartner, done) {
+    var arr = getLib(isPartner);
+    var have = {};
+    arr.forEach(function (s) { have[s] = 1; });
+    var added = 0;
+    urls.forEach(function (u) {
+      if (!u || have[u]) return;
+      have[u] = 1;
+      arr.push(u);
+      added++;
+    });
+    if (added) { save(isPartner); refresh(isPartner); }
+    if (done) done(added);
+    return added;
   }
 
-  /* 批量导入，带进度、逐张压缩 */
-  function importMany(urls, done) {
-    var arr = lib();
+  function importMany(urls, isPartner, done) {
+    var arr = getLib(isPartner);
     var have = {};
     arr.forEach(function (s) { have[s] = 1; });
     var added = 0, i = 0, total = urls.length;
     if (!total) { done(0, 0); return; }
-    toast('开始处理 ' + total + ' 张，可能要一会儿…', 'info');
+    toast('开始处理 ' + total + ' 张，稍等一下…', 'info');
     function step() {
       if (i >= total) {
-        if (added) { save(); refresh(); }
+        if (added) { save(isPartner); refresh(isPartner); }
         done(added, total);
         return;
       }
@@ -160,21 +187,6 @@
     step();
   }
 
-  function addUrls(urls) {
-    var arr = lib();
-    var have = {};
-    arr.forEach(function (s) { have[s] = 1; });
-    var added = 0;
-    urls.forEach(function (u) {
-      if (!u || have[u]) return;
-      have[u] = 1;
-      arr.push(u);
-      added++;
-    });
-    if (added) { save(); refresh(); }
-    return added;
-  }
-
   function toast(msg, type) {
     try {
       if (typeof showNotification === 'function') return showNotification(msg, type || 'success');
@@ -182,28 +194,37 @@
     console.log(msg);
   }
 
-  /* 粘贴链接 */
-  function askUrls() {
-    var v = window.prompt('把图片链接粘进来（一行一个，或空格隔开都行）：', '');
+  /* ============ 菜单 ============ */
+  var target = 'my'; /* 'my' | 'partner' */
+  var mask = null;
+
+  function closeMenu() {
+    if (mask && mask.parentNode) mask.parentNode.removeChild(mask);
+    mask = null;
+  }
+
+  function askUrls(who) {
+    var isP = who === 'partner';
+    var v = window.prompt('把图片链接粘进来（一行一个，空格隔开也行）：\n' + (isP ? '→ 会加到「哥」的表情库' : '→ 会加到「我」的表情库'), '');
     if (!v) return;
     var urls = splitUrls(v);
     if (!urls.length) return toast('没认出链接，要 http 或 https 开头的', 'error');
-    var n = addUrls(urls);
-    toast(n ? '✓ 加了 ' + n + ' 个表情' : '这些链接已经在库里了', n ? 'success' : 'warning');
+    var n = addUrls(urls, isP);
+    toast(n ? '✓ ' + (isP ? '哥' : '我') + '的表情 +' + n : '这些链接已经在库里了', n ? 'success' : 'warning');
   }
 
-  /* 导入 txt */
-  function pickTxt() {
+  function pickFile(who) {
+    var isP = who === 'partner';
     var inp = document.getElementById('my-sticker-txt-input');
     if (!inp) {
       inp = document.createElement('input');
       inp.type = 'file';
       inp.id = 'my-sticker-txt-input';
-      inp.accept = '.txt,.text,.csv,.json,text/plain,application/json';
       inp.style.display = 'none';
       document.body.appendChild(inp);
       inp.addEventListener('change', function (e) {
         var f = e.target.files && e.target.files[0];
+        var toPartner = inp.__toPartner === true;
         inp.value = '';
         if (!f) return;
         readTextAuto(f, function (err, text) {
@@ -211,37 +232,35 @@
           var t = String(text || '').trim();
           var urls = [];
           if (t.charAt(0) === '{' || t.charAt(0) === '[') {
-            try {
-              var obj = JSON.parse(t);
-              urls = parseStickerJSON(obj);
-            } catch (e) { urls = []; }
+            try { urls = parseStickerJSON(JSON.parse(t)); } catch (e2) { urls = []; }
           }
           if (!urls.length) urls = splitUrls(text);
-          if (urls.length) {
-            importMany(urls, function (n, total) {
-              toast(n ? '✓ 加了 ' + n + ' 个表情' : '这些表情都已经在库里了', n ? 'success' : 'warning');
-            });
-            return;
-          }
           if (!urls.length) {
             var head = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 46);
             toast('文件里没找到图片地址' + (head ? '，开头是：「' + head + '」' : '（文件是空的）'), 'error');
             return;
           }
-          var n = addUrls(urls);
-          toast(n ? '✓ 从文件里加了 ' + n + ' 个表情' : '文件里的地址都已经在库里了', n ? 'success' : 'warning');
+          importMany(urls, toPartner, function (n) {
+            toast(n ? '✓ ' + (toPartner ? '哥' : '我') + '的表情 +' + n : '这些表情都已经在库里了', n ? 'success' : 'warning');
+          });
         });
       });
     }
+    inp.accept = '.txt,.text,.csv,.json,text/plain,application/json';
+    inp.__toPartner = isP;
     inp.click();
   }
 
-  /* 底部小菜单 */
-  var mask = null;
-  function closeMenu() { if (mask && mask.parentNode) mask.parentNode.removeChild(mask); mask = null; }
+  function segStyle(on) {
+    return 'flex:1;padding:9px 0;border:none;border-radius:9px;cursor:pointer;font-size:13px;font-family:inherit;' +
+      (on ? 'background:#fff;color:var(--text-primary,#222);font-weight:700;box-shadow:0 1px 4px rgba(0,0,0,0.12);'
+          : 'background:transparent;color:var(--text-secondary,#999);');
+  }
 
-  function openMenu() {
+  function openMenu(defaultTarget) {
     closeMenu();
+    target = defaultTarget === 'partner' ? 'partner' : 'my';
+
     mask = document.createElement('div');
     mask.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.42);z-index:99999;display:flex;align-items:flex-end;justify-content:center;';
     mask.addEventListener('click', function (e) { if (e.target === mask) closeMenu(); });
@@ -251,8 +270,25 @@
 
     var title = document.createElement('div');
     title.textContent = '添加表情';
-    title.style.cssText = 'text-align:center;font-size:12.5px;color:var(--text-secondary);padding:8px 0 12px;';
+    title.style.cssText = 'text-align:center;font-size:12.5px;color:var(--text-secondary);padding:8px 0 10px;';
     sheet.appendChild(title);
+
+    var seg = document.createElement('div');
+    seg.style.cssText = 'display:flex;gap:8px;margin:0 2px 10px;background:var(--secondary-bg,#f5f5f5);border-radius:12px;padding:4px;';
+    var btnMy = document.createElement('button');
+    var btnPa = document.createElement('button');
+    btnMy.type = 'button'; btnMy.textContent = '🙋 导给我';
+    btnPa.type = 'button'; btnPa.textContent = '💛 导给哥';
+    function paint() {
+      btnMy.style.cssText = segStyle(target === 'my');
+      btnPa.style.cssText = segStyle(target === 'partner');
+    }
+    btnMy.addEventListener('click', function () { target = 'my'; paint(); });
+    btnPa.addEventListener('click', function () { target = 'partner'; paint(); });
+    paint();
+    seg.appendChild(btnMy);
+    seg.appendChild(btnPa);
+    sheet.appendChild(seg);
 
     function mkBtn(icon, text, sub, fn) {
       var b = document.createElement('button');
@@ -261,16 +297,20 @@
       b.innerHTML = '<span style="width:22px;text-align:center;font-size:16px;">' + icon + '</span>' +
         '<span style="flex:1;"><span style="display:block;">' + text + '</span>' +
         (sub ? '<span style="display:block;font-size:11px;color:var(--text-secondary,#999);margin-top:2px;">' + sub + '</span>' : '') + '</span>';
-      b.addEventListener('click', function () { closeMenu(); setTimeout(fn, 60); });
+      b.addEventListener('click', function () {
+        var who = target;
+        closeMenu();
+        setTimeout(function () { fn(who); }, 60);
+      });
       return b;
     }
 
-    sheet.appendChild(mkBtn('🖼', '从相册选图片', '一次可以选多张', function () {
-      var inp = document.getElementById('my-sticker-quick-upload');
+    sheet.appendChild(mkBtn('🖼', '从相册选图片', '一次可以选多张', function (who) {
+      var inp = document.getElementById(who === 'partner' ? 'sticker-file-input' : 'my-sticker-quick-upload');
       if (inp) inp.click();
     }));
     sheet.appendChild(mkBtn('🔗', '粘贴图片链接', '一行一个，空格隔开也行', askUrls));
-    sheet.appendChild(mkBtn('📦', '导入 .txt / .json', '链接文本，或表情包 json', pickTxt));
+    sheet.appendChild(mkBtn('📦', '导入 .txt / .json', '链接文本，或表情包 json', pickFile));
 
     var cancel = document.createElement('button');
     cancel.type = 'button';
@@ -293,8 +333,7 @@
     };
   }
 
-
-  /* ===== 表情库管理页（齿轮进入）里的「导入 / 添加」也接管 ===== */
+  /* 表情库管理页（齿轮进入）里的「导入 / 添加」也接管 */
   function inStickerTab() {
     try {
       var el = document.querySelector('#custom-replies-modal .reply-tab-btn.active');
@@ -311,7 +350,8 @@
     e.preventDefault();
     e.stopPropagation();
     if (e.stopImmediatePropagation) e.stopImmediatePropagation();
-    openMenu();
+    /* 管理页的「表情库」tab 管的就是对方的库，默认导给哥 */
+    openMenu('partner');
   }, true);
 
   window.e11AddStickerMenu = openMenu;
