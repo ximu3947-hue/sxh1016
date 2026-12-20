@@ -185,6 +185,26 @@ function renderReplyLibraryRaf() {
     });
 }
 
+/* 有些字卡站导出的分组没有 id，这里补一个，不然点分组会显示「分组不存在」 */
+function _ensureGroupIds(groups) {
+    if (!Array.isArray(groups) || !groups.length) return false;
+    let maxId = 0;
+    groups.forEach(g => {
+        const n = Number(g && g.id);
+        if (isFinite(n) && n > maxId) maxId = n;
+    });
+    let changed = false;
+    groups.forEach(g => {
+        if (!g) return;
+        const n = Number(g.id);
+        if (g.id === undefined || g.id === null || g.id === '' || !isFinite(n) || String(n) === 'NaN') {
+            g.id = ++maxId;
+            changed = true;
+        }
+    });
+    return changed;
+}
+
 function renderReplyLibrary() {
     if (currentMajorTab === 'announcement') return;
     const list = document.getElementById('custom-replies-list');
@@ -193,6 +213,15 @@ function renderReplyLibrary() {
 
     const currentConfig = LIBRARY_CONFIG[currentMajorTab];
     if (titleEl) titleEl.textContent = currentConfig.title;
+
+    /* 补齐分组 id：导入的外部字卡常常没有 id */
+    try {
+        let _changed = false;
+        ['customReplyGroups','customPokeGroups','customStatusGroups'].forEach(function (k) {
+            if (Array.isArray(window[k]) && _ensureGroupIds(window[k])) _changed = true;
+        });
+        if (_changed && typeof throttledSaveData === 'function') throttledSaveData();
+    } catch (e) {}
 
     const subTabsContainer = document.getElementById('cr-sub-tabs');
     if (subTabsContainer) {
@@ -305,9 +334,9 @@ function _renderModernToolbar() {
                 </button>
                 ${ctx.groups.map(g => {
                     const cnt = (g.items || []).filter(item => ctx.items.includes(item)).length;
-                    return `<button class="gfp-btn ${_activeGroupFilter === g.id ? 'gfp-active' : ''} ${g.disabled ? 'gfp-disabled' : ''}"
+                    return `<button class="gfp-btn ${String(_activeGroupFilter) === String(g.id) ? 'gfp-active' : ''} ${g.disabled ? 'gfp-disabled' : ''}"
                         data-filter="${g.id}"
-                        style="${_activeGroupFilter === g.id ? `background:${g.color}22;border-color:${g.color};color:${g.color};` : ''}">
+                        style="${String(_activeGroupFilter) === String(g.id) ? `background:${g.color}22;border-color:${g.color};color:${g.color};` : ''}">
                         <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${g.color || '#aaa'};margin-right:4px;flex-shrink:0;vertical-align:middle;"></span>
                         ${g.name} <span class="gfp-count">${cnt}</span>
                         ${g.disabled ? `<span style="font-size:9px;opacity:0.7;margin-left:2px;">${ICONS.eyeOff}</span>` : ''}
@@ -590,7 +619,7 @@ function _renderCardViewWithGroups(list, items) {
             _renderCardList(list, ungrouped, disabledSet);
         }
     } else {
-        const g = groups.find(g => g.id === _activeGroupFilter);
+        const g = groups.find(g => String(g.id) === String(_activeGroupFilter));
         if (!g) { list.innerHTML = renderEmptyState('分组不存在'); return; }
         const filtered = itemsWithIdx.filter(x => (g.items || []).includes(x.text));
         if (filtered.length === 0) {
