@@ -789,6 +789,16 @@ function _createCard(item, index, disabledSet) {
     })();
 
     const useCount = (typeof window._repGet === 'function') ? window._repGet(item) : 0;
+    const myRate = (typeof window._e11GetRating === 'function') ? window._e11GetRating(item) : 0;
+    const rateBadge = myRate > 0
+        ? `<span style="
+            display:inline-flex;align-items:center;gap:2px;
+            padding:1px 7px;border-radius:10px;font-size:10px;
+            background:#FFF4D6;color:#B8860B;
+            border:1px solid #F3D98B;margin-top:5px;margin-left:5px;flex-shrink:0;
+        ">★ ${myRate}</span>`
+        : '';
+
     const useBadge = useCount > 0
         ? `<span style="
             display:inline-flex;align-items:center;gap:3px;
@@ -815,7 +825,7 @@ function _createCard(item, index, disabledSet) {
             </div>
             <div style="flex:1;min-width:0;${isDisabled ? 'opacity:0.4;' : ''}">
                 ${displayText}
-                ${groupBadge}${useBadge}
+                ${groupBadge}${useBadge}${rateBadge}
             </div>
         `;
         div.addEventListener('click', () => {
@@ -829,11 +839,14 @@ function _createCard(item, index, disabledSet) {
     div.innerHTML = `
         <div style="flex:1;min-width:0;${isDisabled ? 'opacity:0.4;text-decoration:line-through;' : ''}">
             ${displayText}
-            ${groupBadge}${useBadge}
+            ${groupBadge}${useBadge}${rateBadge}
         </div>
         <div class="rl-card-actions">
             <button class="rl-act-btn ${isDisabled ? 'active' : ''}" data-action="disable" title="${isDisabled ? '启用' : '屏蔽'}">
                 ${isDisabled ? ICONS.eye : ICONS.eyeOff}
+            </button>
+            <button class="rl-act-btn" data-action="rate" title="让他打分">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l2.6 5.6 6.1.8-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6L3.3 9.4l6.1-.8L12 3z"/></svg>
             </button>
             <button class="rl-act-btn" data-action="tag" title="分组">
                 ${ICONS.tag}
@@ -851,6 +864,12 @@ function _createCard(item, index, disabledSet) {
     div.querySelector('[data-action="edit"]').onclick = (e) => { e.stopPropagation(); editItem(index, item); };
     div.querySelector('[data-action="disable"]').onclick = (e) => { e.stopPropagation(); _toggleItemDisable(item); };
     div.querySelector('[data-action="tag"]').onclick = (e) => { e.stopPropagation(); _showSingleItemGroupPicker(item, _getGroupCtx()); };
+    const rateBtn = div.querySelector('[data-action="rate"]');
+    if (rateBtn) rateBtn.onclick = (e) => {
+        e.stopPropagation();
+        if (typeof window._e11RateCard === 'function') window._e11RateCard(item);
+        else showNotification('评分功能还没加载好，刷新一下试试', 'error');
+    };
 
     return div;
 }
