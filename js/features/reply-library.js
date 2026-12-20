@@ -1753,31 +1753,39 @@ function _cardText(v) {
 /* 数组里夹着 "# 标题" 行时，按标题切分成组 */
 function _fromHeadingArray(list) {
     const HEAD = /^#{1,3}\s+([^#][^。！？!?]{0,23})$/;
-    const groups = [], flat = [], pre = [];
-    const seen = new Set();
-    let cur = null, hit = 0;
+    const segs = [];
+    let idx = -1;
     for (const raw of list) {
         const t = String(raw == null ? '' : raw).trim();
         if (!t) continue;
         const m = t.match(HEAD);
-        if (m) {
-            const name = m[1].trim();
-            if (name) { cur = { name: name, color: '#868E96', items: [] }; groups.push(cur); hit++; continue; }
-        }
-        const card = _cardText(raw);
-        if (!card) continue;
-        if (seen.has(card)) continue;          /* 全局只留第一次出现，组内也跟着去重 */
-        seen.add(card);
-        flat.push(card);
-        if (cur) cur.items.push(card); else pre.push(card);
+        if (m) { const name = m[1].trim(); if (name) { segs.push({ name: name, raw: [] }); idx = segs.length - 1; } continue; }
+        if (idx >= 0) segs[idx].raw.push(t);
     }
-    const out = { customReplies: flat };
+    if (!segs.length) return { customReplies: _dedupeCards(list) };
+
+    /* 先记下每句话第一次出现在哪个标题段下 —— 有标题归属的优先归标题组 */
+    const owner = new Map();
+    segs.forEach((g, i) => g.raw.forEach(it => { if (!owner.has(it)) owner.set(it, i); }));
+
+    const pre = [], seen = new Set(), flat = [];
+    list.forEach(raw => {
+        const t = String(raw == null ? '' : raw).trim();
+        if (!t || HEAD.test(t)) return;
+        if (owner.has(t) || seen.has(t)) return;   /* 属于标题组的、重复的，都不进未分类 */
+        seen.add(t); pre.push(t); flat.push(t);
+    });
+
+    const groups = [];
+    segs.forEach(g => {
+        const items = [];
+        g.raw.forEach(it => { if (seen.has(it)) return; seen.add(it); items.push(it); flat.push(it); });
+        groups.push({ name: g.name, items: items });
+    });
+
     const valid = groups.filter(g => g.items.length);
-    if (hit && valid.length) {
-        if (pre.length) valid.unshift({ name: '未分类', color: '#868E96', items: pre });
-        out.customReplyGroups = valid.map(g => ({ name: g.name, color: g.color, items: g.items }));
-    }
-    return out;
+    if (pre.length) valid.unshift({ name: '未分类', color: '#868E96', items: pre });
+    return { customReplies: flat, customReplyGroups: valid };
 }
 
 function _pickArray(obj, names) {
