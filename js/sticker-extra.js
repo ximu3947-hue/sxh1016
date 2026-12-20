@@ -27,37 +27,29 @@
     } catch (e) {}
   }
 
-  var IMG_EXT = /\.(png|jpe?g|gif|webp|bmp|svg|avif)(\?[^\s]*)?$/i;
+  var IMG_EXT = ['png','jpg','jpeg','gif','webp','bmp','svg','avif'].join('|');
+  var IMG_TAIL = '\\.(?:' + IMG_EXT + ')(?:\\?[^\\s]*)?';
 
   /* 尽可能从一段文字里抽出图片地址：http、data:image、以及不带协议的域名路径 */
   function splitUrls(text) {
     var src = String(text || '').replace(/\uFEFF/g, '').replace(/\r\n?/g, '\n');
-    var out = [], seen = {};
+    var out = [], seen = {}, m;
 
     function push(u) {
-      u = String(u || '').trim().replace(/[)）\]】,，;；>»"'`]+$/g, '');
+      u = String(u || '').trim().replace(/[),，;；。、'"+\]\}】）》»"'`]+$/g, '');
       if (!u || seen[u]) return;
       seen[u] = 1;
       out.push(u);
     }
 
-    src.split('\n').forEach(function (line) {
-      var t = line.trim();
-      if (!t) return;
+    var reData = /data:image\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+/gi;
+    while ((m = reData.exec(src))) push(m[0]);
 
-      /* 整行就是一个地址（链接里可能带空格，先整行试） */
-      if (/^data:image\//i.test(t)) return push(t);
-      if (/^https?:\/\/\S+$/i.test(t)) return push(t);
+    var reHttp = /https?:\/\/[^\s,;，；、|"'<>《》【】（）()（）\[\]{}]+/gi;
+    while ((m = reHttp.exec(src))) push(m[0]);
 
-      /* 一行多段：按空白和常见分隔符切 */
-      t.split(/[\s,;，；、|]+/).forEach(function (p) {
-        if (!p) return;
-        if (/^https?:\/\//i.test(p)) return push(p);
-        if (/^data:image\//i.test(p)) return push(p);
-        /* 不带协议的：img.xxx.com/a/b.jpg */
-        if (/^[\w-]+(\.[\w-]+)+\//.test(p) && IMG_EXT.test(p)) return push('https://' + p);
-      });
-    });
+    var reBare = new RegExp('(?:^|[\\s,;，；、|"\'<>《》【】（）()\\[\\]{}])((?:[a-z0-9-]+\\.)+[a-z]{2,}\\/[^\\s,;，；、|"\'<>《》【】（）()\\[\\]{}]*' + IMG_TAIL + ')', 'gi');
+    while ((m = reBare.exec(src))) push('https://' + m[1]);
 
     return out;
   }
