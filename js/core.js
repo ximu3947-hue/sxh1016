@@ -1633,7 +1633,8 @@ if (partnerPersonas && partnerPersonas.length > 0 && Math.random() < 0.3) {
                      throttledSaveData();
                 }
             }
-            if (Math.random() < 0.03) {
+            const _pPoke = (window._e11Probs && typeof window._e11Probs.pokeChance === 'number') ? window._e11Probs.pokeChance / 100 : 0.03;
+            if (Math.random() < _pPoke) {
                 // ── 对方拍一拍：调用提取的通用函数（同时供 /测试拍一拍 指令使用）──
                 if (typeof window._triggerPartnerPoke === 'function') window._triggerPartnerPoke();
                 return;
@@ -1671,7 +1672,8 @@ if (partnerPersonas && partnerPersonas.length > 0 && Math.random() < 0.3) {
                 : [];
             for (let i = 0; i < replyCount; i++) {
                 const delayRange = settings.replyDelayMax - settings.replyDelayMin;
-                delay += settings.replyDelayMin + Math.random() * delayRange;
+                const _pDelay = (window._e11Probs && typeof window._e11Probs.replyDelay === 'number') ? window._e11Probs.replyDelay : 1;
+                delay += (settings.replyDelayMin + Math.random() * delayRange) * _pDelay;
                 setTimeout(() => {
                     try {
                     const replyPool = replyPoolOnce;
@@ -1696,7 +1698,8 @@ if (partnerPersonas && partnerPersonas.length > 0 && Math.random() < 0.3) {
                         if (raw) disabledStickerItems = new Set(JSON.parse(raw));
                     } catch (e) {}
                     const enabledStickerPool = (stickerLibrary || []).filter(s => !disabledStickerItems.has(s));
-                    const shouldSendSticker = enabledStickerPool.length > 0 && Math.random() < 0.2;
+                    const _pSticker = (window._e11Probs && typeof window._e11Probs.stickerChance === 'number') ? window._e11Probs.stickerChance / 100 : 0.2;
+                    const shouldSendSticker = enabledStickerPool.length > 0 && Math.random() < _pSticker;
 
                     let finalText = replyText;
                     let separateEmoji = null;
