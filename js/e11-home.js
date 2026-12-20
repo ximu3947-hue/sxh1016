@@ -39,31 +39,31 @@
   var NAV = [
     [
       { cap: '聊天', ic: 'fa-comment-dots', act: 'chat' },
-      { cap: '他的档案', ic: 'fa-id-card', act: 'todo' },
-      { cap: '他的手机', ic: 'fa-mobile-screen-button', act: 'todo' },
-      { cap: '信箱', ic: 'fa-envelope-open-text', act: 'todo' },
-      { cap: '朋友圈', ic: 'fa-camera-retro', act: 'todo' },
-      { cap: '音乐', ic: 'fa-music', act: 'todo' },
-      { cap: '小说', ic: 'fa-book-open', act: 'todo' },
-      { cap: '游戏', ic: 'fa-gamepad', act: 'todo' }
+      { cap: '他的档案', ic: 'fa-id-card', act: 'profile' },
+      { cap: '他的手机', ic: 'fa-mobile-screen-button', act: 'phone' },
+      { cap: '信箱', ic: 'fa-envelope-open-text', act: 'mail' },
+      { cap: '朋友圈', ic: 'fa-camera-retro', act: 'moments' },
+      { cap: '音乐', ic: 'fa-music', act: 'music' },
+      { cap: '小说', ic: 'fa-book-open', act: 'novel' },
+      { cap: '游戏', ic: 'fa-gamepad', act: 'game' }
     ],
     [
-      { cap: '经期', ic: 'fa-droplet', act: 'todo' },
-      { cap: '问卷', ic: 'fa-clipboard-list', act: 'todo' },
-      { cap: '打字机', ic: 'fa-keyboard', act: 'todo' },
-      { cap: '摸鱼', ic: 'fa-mug-hot', act: 'todo' },
+      { cap: '经期', ic: 'fa-droplet', act: 'period' },
+      { cap: '问卷', ic: 'fa-clipboard-list', act: 'survey' },
+      { cap: '打字机', ic: 'fa-keyboard', act: 'typewriter' },
+      { cap: '摸鱼', ic: 'fa-mug-hot', act: 'fish' },
       { cap: '概率', ic: 'fa-sliders', act: 'probs' },
       { cap: '时差', ic: 'fa-clock', act: 'tz' },
-      { cap: '他的天气', ic: 'fa-cloud-sun', act: 'todo' },
+      { cap: '他的天气', ic: 'fa-cloud-sun', act: 'weather' },
       { cap: '导出数据', ic: 'fa-cloud-arrow-down', act: 'export' }
     ],
     [
-      { cap: '日历', ic: 'fa-calendar-days', act: 'todo' },
-      { cap: '农场', ic: 'fa-tractor', act: 'todo' },
-      { cap: '商城', ic: 'fa-shop', act: 'todo' },
-      { cap: '留言', ic: 'fa-at', act: 'todo' },
+      { cap: '日历', ic: 'fa-calendar-days', act: 'calendar' },
+      { cap: '农场', ic: 'fa-tractor', act: 'farm' },
+      { cap: '商城', ic: 'fa-shop', act: 'shop' },
+      { cap: '留言', ic: 'fa-at', act: 'message' },
       { cap: '宝贝', ic: 'fa-gem', act: 'treasure' },
-      { cap: '收藏', ic: 'fa-bookmark', act: 'todo' },
+      { cap: '收藏', ic: 'fa-bookmark', act: 'favorite' },
       { cap: '回复库', ic: 'fa-comments', act: 'replylib' },
       { cap: '记账', ic: 'fa-wallet', act: 'ledger' }
     ]
@@ -325,7 +325,10 @@
         break;
       case 'probs':
         hide();
-        setTimeout(function () { window._e11OpenProbs && window._e11OpenProbs(); }, 260);
+        setTimeout(function () {
+          if (window.E11Pages && window.E11Pages.has('probs')) window.E11Pages.open('probs');
+          else if (window._e11OpenProbs) window._e11OpenProbs();
+        }, 260);
         break;
       case 'tz':
         hide();
@@ -341,6 +344,7 @@
         } catch (e) { toast('导出失败，去设置里试试'); }
         break;
       default:
+        if (window._e11NavAct && window._e11NavAct(it.act)) return;
         toast('这个还在做，好了第一个叫你');
     }
   }

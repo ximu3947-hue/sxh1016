@@ -281,49 +281,115 @@
   }
 
   /* ---------- 概率 ---------- */
+  var PROB_GROUPS = [
+    { g: '聊天', items: [
+      { k: 'replySpeed', n: '回复速度', d: '发完消息，他大概隔多久回你', def: 8, unit: '分', step: 1, min: 1, max: 60 },
+      { k: 'readNoReply', n: '消息已读未回', d: '看到了，却先不回你', def: 12 },
+      { k: 'proactive', n: '主动找你', d: '你安静一会儿，他会先开口', def: 50 },
+      { k: 'voiceChance', n: '发语音', d: '偶尔想让你的耳朵听见他', def: 62 },
+      { k: 'letterChance', n: '主动写信', d: '用写的方式，说说不出口的', def: 50 },
+      { k: 'doubleMsg', n: '连发两条', d: '一句话不够，还要补一句', def: 30 },
+      { k: 'delayReply', n: '隔一会儿再回', d: '故意晾你一下，看你急不急', def: 30 },
+      { k: 'callIn', n: '主动来电', d: '忽然想听听你的声音', def: 25 },
+      { k: 'hangUp', n: '主动挂断', d: '说完了，就先挂了', def: 10 },
+      { k: 'stickerChance', n: '回你一张表情', d: '从表情库里随手抽一张发你', def: 20 },
+      { k: 'pokeChance', n: '顺手拍一拍', d: '每次回你时顺手拍一下', def: 3, max: 30 }
+    ]},
+    { g: '提醒', items: [
+      { k: 'wakeOK', n: '接受起床提醒', d: '你叫他，他会不会爬起来', def: 70 },
+      { k: 'lunchOK', n: '接受午饭提醒', d: '到点被你念一句就去吃', def: 65 },
+      { k: 'dinnerOK', n: '接受晚饭提醒', d: '晚上也会乖乖吃饭', def: 78 },
+      { k: 'statusReport', n: '主动汇报状态', d: '在吃饭、在忙、在路上，他会说', def: 40 }
+    ]},
+    { g: '小动作', items: [
+      { k: 'actCute', n: '跟你撒娇', d: '偶尔会软下来，不像平时', def: 44 },
+      { k: 'happyReply', n: '高兴到秒回', d: '你说了他爱听的', def: 53 },
+      { k: 'typingShow', n: '显示正在输入', d: '打字给你看，让你等一等', def: 54 },
+      { k: 'noReply', n: '他还不回消息', d: '故意拖着，让你多想', def: 43 },
+      { k: 'cleanReply', n: '回得干干净净', d: '不回废话，一句就完', def: 53 },
+      { k: 'keepMood', n: '偷偷收下你的心情', d: '你发的每一条，他都存着', def: 60 },
+      { k: 'payForYou', n: '替你付钱', d: '商城里的东西，他偷偷买单', def: 60 },
+      { k: 'giftReply', n: '收到礼物回应你', d: '收到你送的，会说一句', def: 70 },
+      { k: 'giftDone', n: '礼物送达成功', d: '寄出去的东西，会不会到他手上', def: 30 },
+      { k: 'urgeYou', n: '反过来催你', d: '你不回，他开始念', def: 20 },
+      { k: 'callAccept', n: '他接你的电话', d: '你打过去，他会不会接', def: 79 },
+      { k: 'youCall', n: '你主动打给他', d: '你有多想听见他', def: 16 },
+      { k: 'sendCard', n: '他主动发字卡', d: '不说话，直接甩一张卡给你', def: 26 }
+    ]}
+  ];
+
+  // 一次性对齐成录屏里的默认概率
+  (function migrateProbs() {
+    if (probs.__v === 2) return;
+    PROB_GROUPS.forEach(function (g) {
+      g.items.forEach(function (it) {
+        probs[it.k] = it.def;
+      });
+    });
+    if (!probs.replyDelay) probs.replyDelay = 1;
+    probs.replySpeed = 8;
+    probs.__v = 2;
+    saveProbs();
+  })();
+
+  function probVal(it) {
+    var v = probs[it.k];
+    if (typeof v !== 'number') {
+      if (it.k === 'replySpeed') return 8;
+      return it.def;
+    }
+    return v;
+  }
+
   function renderProbs(body) {
     body.innerHTML = '';
     var intro = document.createElement('div');
-    intro.style.cssText = 'font-size:11.5px;color:var(--text-secondary);line-height:1.7;margin-bottom:14px;padding:0 2px;';
-    intro.textContent = '调他多主动、多粘人。改完立刻生效，不用重启。';
+    intro.className = 'e11p-sub';
+    intro.style.cssText = 'font-size:11.5px;color:#a89a86;line-height:1.7;margin-bottom:6px;padding:0 2px;';
+    intro.textContent = '点 ＋ / － 改他的概率，改完立刻生效。';
     body.appendChild(intro);
 
-    var defs = [
-      { key: 'proactive', label: '他主动找你', suffix: '%', min: 0, max: 100, step: 5, hint: '你安静一会儿之后，他会先开口的概率' },
-      { key: 'pokeChance', label: '主动拍一拍', suffix: '%', min: 0, max: 30, step: 1, hint: '每次回复时顺手拍你一下的概率' },
-      { key: 'replyDelay', label: '回复延迟', suffix: ' 倍', min: 0.3, max: 3, step: 0.1, hint: '调大他回得更慢、更忙' },
-      { key: 'stickerChance', label: '回复带表情', suffix: '%', min: 0, max: 100, step: 5, hint: '从表情库里随手发一张的概率' }
-    ];
+    PROB_GROUPS.forEach(function (grp) {
+      var h = document.createElement('div');
+      h.className = 'e11p-prob-grp';
+      h.textContent = grp.g;
+      body.appendChild(h);
 
-    defs.forEach(function (d) {
-      var c = cardEl();
-      var head = document.createElement('div');
-      head.style.cssText = 'display:flex;align-items:baseline;justify-content:space-between;margin-bottom:4px;';
-      head.innerHTML = '<span style="font-size:13px;font-weight:600;color:var(--text-primary);">' + d.label + '</span>' +
-        '<span id="pv-' + d.key + '" style="font-size:13px;font-weight:800;color:var(--accent-color);">' + probs[d.key] + d.suffix + '</span>';
-      c.appendChild(head);
-
-      var hint = document.createElement('div');
-      hint.style.cssText = 'font-size:10.5px;color:var(--text-secondary);margin-bottom:8px;line-height:1.5;';
-      hint.textContent = d.hint;
-      c.appendChild(hint);
-
-      var input = document.createElement('input');
-      input.type = 'range';
-      input.min = d.min; input.max = d.max; input.step = d.step; input.value = probs[d.key];
-      input.style.cssText = 'width:100%;accent-color:var(--accent-color);';
-      input.oninput = function () {
-        probs[d.key] = parseFloat(input.value);
-        document.getElementById('pv-' + d.key).textContent = probs[d.key] + d.suffix;
-        saveProbs();
-      };
-      c.appendChild(input);
-      body.appendChild(c);
+      grp.items.forEach(function (it) {
+        var row = document.createElement('div');
+        row.className = 'e11p-prob';
+        var v = probVal(it);
+        var unit = it.unit || '%';
+        row.innerHTML = '<div class="nm"><b>' + it.n + '</b><i>' + it.d + '</i></div>' +
+          '<button class="adj minus">－</button>' +
+          '<span class="pct' + (it.unit ? ' speed' : '') + '">' + v + unit + '</span>' +
+          '<button class="adj plus">＋</button>';
+        var pctEl = row.querySelector('.pct');
+        function apply(delta) {
+          var cur = probVal(it);
+          var nv;
+          if (it.k === 'replySpeed') {
+            nv = Math.max(1, Math.min(60, cur + delta));
+            probs.replyDelay = Math.max(0.3, Math.min(3, nv / 8));
+          } else {
+            var mx = it.max || 100;
+            nv = Math.max(0, Math.min(mx, cur + delta));
+            probs[it.k] = nv;
+          }
+          if (it.k !== 'replySpeed') probs[it.k] = nv;
+          if (it.k === 'replySpeed') probs.replySpeed = nv;
+          saveProbs();
+          pctEl.textContent = nv + unit;
+        }
+        row.querySelector('.plus').onclick = function () { apply(it.unit ? 1 : 5); };
+        row.querySelector('.minus').onclick = function () { apply(it.unit ? -1 : -5); };
+        body.appendChild(row);
+      });
     });
 
     var tip = document.createElement('div');
-    tip.style.cssText = 'font-size:11px;color:var(--text-secondary);opacity:0.65;text-align:center;margin-top:6px;line-height:1.7;';
-    tip.textContent = '「主动找你」和「拍一拍」已接进他的行为逻辑';
+    tip.className = 'e11p-hint';
+    tip.textContent = '改完点右上角关掉就行，他会照这个来';
     body.appendChild(tip);
   }
 
@@ -421,5 +487,9 @@
   window._e11OpenWallet = function () { openPanel('钱包', renderWallet); };
   window._e11OpenLedger = function () { openPanel('记账', renderLedger); };
   window._e11OpenTreasure = function () { openPanel('宝贝', renderTreasure); };
-  window._e11OpenProbs = function () { openPanel('他的行为概率', renderProbs); };
+  window._e11RenderProbs = renderProbs;
+  window._e11OpenProbs = function () {
+    if (window.E11Pages && window.E11Pages.has('probs')) return window.E11Pages.open('probs');
+    openPanel('概率', renderProbs);
+  };
 })();
