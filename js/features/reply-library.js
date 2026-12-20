@@ -1717,17 +1717,190 @@ function _parseFlexibleJSON(text) {
     return JSON.parse(repaired);
 }
 
+/* ===== 万能导入：别的字卡站导出的 json / 纯文本 txt 也能认 ===== */
+
+function _dedupeCards(arr) {
+    const seen = new Set(), out = [];
+    (arr || []).forEach(v => {
+        const t = _cardText(v);
+        if (!t) return;
+        if (seen.has(t)) return;
+        seen.add(t); out.push(t);
+    });
+    return out;
+}
+
+function _cardText(v) {
+    if (v == null) return '';
+    if (typeof v === 'string') return v.trim();
+    if (typeof v === 'number') return String(v);
+    if (typeof v === 'object') {
+        const keys = ['content','text','value','msg','message','body','reply','sentence','phrase','card','title','name','question','q','a','answer'];
+        for (const k of keys) if (typeof v[k] === 'string' && v[k].trim()) return v[k].trim();
+        /* {text:[..]}、{content:{...}} 之类再挖一层 */
+        for (const k of keys) {
+            if (v[k] && typeof v[k] === 'object') {
+                const inner = _cardText(v[k]);
+                if (inner) return inner;
+            }
+        }
+        const vals = Object.values(v).filter(x => typeof x === 'string' && x.trim());
+        if (vals.length === 1) return vals[0].trim();
+    }
+    return '';
+}
+
+function _pickArray(obj, names) {
+    for (const n of names) {
+        const v = obj[n];
+        if (Array.isArray(v) && v.length) return { key: n, arr: v };
+    }
+    for (const n of names) {
+        if (obj[n] && typeof obj[n] === 'object') {
+            for (const n2 of names) {
+                const v2 = obj[n][n2];
+                if (Array.isArray(v2) && v2.length) return { key: n + '.' + n2, arr: v2 };
+            }
+        }
+    }
+    return null;
+}
+
+const _CARD_KEYS = ['customReplies','replies','replyList','cards','cardList','items','list','lists','data','texts',
+                    'phrases','sentences','lines','contents','quotes','messages','customCards','zika','词条','字卡','句子'];
+const _GROUP_KEYS = ['customReplyGroups','groups','groupList','categories','category','folders','collections','sets',
+                     'grouped','sort','tabs','分组'];
+
 function _normalizeImportData(data) {
-    if (!data || typeof data !== 'object') return data;
+    if (!data) return data;
+
+    /* 1) 本来就是本站格式（含拍一拍/公告等）→ 原样放行 */
     const knownKeys = ['customReplies','customPokes','customStatuses','customMottos','customIntros','customEmojis',
                        'customReplyGroups','customPokeGroups','customStatusGroups','disabledDefaultReplies',
                        'announcementConfig','announcementText','announcementStatusPool'];
-    const hasNewFormat = knownKeys.some(k => data[k] !== undefined && data[k] !== null);
-    if (hasNewFormat) return data;
+    if (!Array.isArray(data) && typeof data === 'object' &&
+        knownKeys.some(k => data[k] !== undefined && data[k] !== null)) return data;
+
+    /* 2) 顶层是数组 */
     if (Array.isArray(data)) {
-        return { customReplies: data };
+        const allStr = data.every(x => typeof x === 'string');
+        if (allStr) return { customReplies: _dedupeCards(data) };
+
+        /* [{name:'组名', items:[...]}] 这种分组结构 */
+        const looksGrouped = data.every(x => x && typeof x === 'object' &&
+            (Array.isArray(x.items) || Array.isArray(x.cards) || Array.isArray(x.list) || Array.isArray(x.cards) || Array.isArray(x.data) || Array.isArray(x.children)));
+        if (looksGrouped && data.length) {
+            const groups = [], flat = [];
+            data.forEach(g => {
+                const name = String(g.name || g.title || g.group || g.label || g.category || '').trim() || ('分组' + (groups.length + 1));
+                const arr = g.items || g.cards || g.list || g.data || g.children || [];
+                const clean = _dedupeCards(arr);
+                if (clean.length) { groups.push({ name, color: g.color || '#868E96', items: clean }); flat.push(...clean); }
+            });
+            if (flat.length) return { customReplies: _dedupeCards(flat), customReplyGroups: groups };
+        }
+
+        /* [{content:'...'}] 对象数组 */
+        const flat = _dedupeCards(data);
+        if (flat.length) return { customReplies: flat };
+        return data;
     }
+
+    if (typeof data !== 'object') return data;
+
+    /* 3) 对象：{ 组名: [...] } 的 map 形式 */
+    const ks = Object.keys(data);
+    const knownAll = new Set(_CARD_KEYS.concat(_GROUP_KEYS));
+    if (ks.length && ks.every(k => Array.isArray(data[k]) && !knownAll.has(k))) {
+        const groups = [], flat = [];
+        ks.forEach(k => {
+            const clean = _dedupeCards(data[k]);
+            if (clean.length) { groups.push({ name: k, color: '#868E96', items: clean }); flat.push(...clean); }
+        });
+        if (flat.length) return { customReplies: _dedupeCards(flat), customReplyGroups: groups };
+    }
+
+    /* 4) 对象里挖卡片数组 + 分组数组 */
+    const cardHit = _pickArray(data, _CARD_KEYS);
+    const groupHit = _pickArray(data, _GROUP_KEYS);
+    if (cardHit) {
+        const cards = _dedupeCards(cardHit.arr);
+        const out = { customReplies: cards };
+        if (groupHit) {
+            const groups = [];
+            groupHit.arr.forEach(g => {
+                if (!g || typeof g !== 'object') return;
+                const name = String(g.name || g.title || g.group || g.label || '').trim();
+                if (!name) return;
+                const arr = g.items || g.cards || g.list || g.data || g.children || [];
+                const clean = _dedupeCards(arr);
+                if (clean.length) groups.push({ name, color: g.color || '#868E96', items: clean });
+            });
+            if (groups.length) out.customReplyGroups = groups;
+        }
+        return out;
+    }
+
     return data;
+}
+
+/* 纯文本 / csv：一行一条，支持 #组名、【组名】、组名|内容 */
+function _parseLineText(text) {
+    const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n');
+    const flat = [], groups = [], byGroup = new Map();
+    let cur = null;
+
+    const pushTo = (name, val) => {
+        const t = String(val || '').trim();
+        if (!t) return;
+        flat.push(t);
+        if (name) {
+            if (!byGroup.has(name)) { byGroup.set(name, []); groups.push({ name, color: '#868E96', items: byGroup.get(name) }); }
+            byGroup.get(name).push(t);
+        }
+    };
+
+    lines.forEach(rawLine => {
+        let line = rawLine.replace(/^\uFEFF/, '').trim();
+        if (!line) return;
+        if (/^(\/\/|--|#!)/.test(line)) return;                       /* 注释 */
+
+        /* 纯标题行：#组名   ##组名   【组名】   [组名] */
+        let m = line.match(/^#{1,4}\s*(.+)$/) || line.match(/^[【\[](.{1,16})[】\]]$/);
+        if (m) { cur = m[1].trim(); return; }
+
+        /* 【组名】内容 */
+        m = line.match(/^[【\[](.{1,16})[】\]]\s*(.+)$/);
+        if (m) { pushTo(m[1].trim(), m[2]); return; }
+
+        /* 组名|内容  或  组名:内容（仅当左边很短且不像正常句子） */
+        m = line.match(/^(.{1,16})[|｜]\s*(.+)$/);
+        if (m) { pushTo(m[1].trim(), m[2]); return; }
+
+        /* csv：逗号分隔只有一列时当内容 */
+        if (line.indexOf(',') > -1 && line.split(',').length === 1) line = line.split(',')[0];
+
+        pushTo(cur, line);
+    });
+
+    const out = { customReplies: _dedupeCards(flat) };
+    if (groups.length) {
+        out.customReplyGroups = groups.map(g => ({ name: g.name, color: g.color, items: _dedupeCards(g.items) }));
+    }
+    return out;
+}
+
+/* 先试 JSON（带容错），不行就当纯文本按行切 */
+function _smartParseText(text) {
+    const raw = String(text || '').replace(/^\uFEFF/, '');
+    try {
+        const d = _parseFlexibleJSON(raw);
+        if (d && (typeof d === 'object')) return d;
+    } catch (_) {}
+    if (/^\s*[\[{]/.test(raw)) {
+        try { const d = _parseFlexibleJSON(raw); if (d) return d; } catch (_) {}
+    }
+    return _parseLineText(raw);
 }
 
 function _showImportUI(data) {
@@ -2270,7 +2443,7 @@ function initReplyLibraryListeners() {
             reader.onload = ev => {
                 let data;
                 try {
-                    data = _parseFlexibleJSON(ev.target.result);
+                    data = _smartParseText(ev.target.result);
                 } catch {
                     showNotification('文件解析失败，请检查文件格式', 'error');
                     return;
