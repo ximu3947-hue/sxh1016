@@ -1249,7 +1249,7 @@ function initComboMenu() {
 
     function updateAddBtnVisibility(tabId) {
         const addBtn = document.getElementById('sticker-add-btn');
-        if (addBtn) addBtn.style.display = (tabId === 'my-sticker') ? 'flex' : 'none';
+        if (addBtn) addBtn.style.display = (tabId === 'my-sticker' || tabId === 'partner-sticker') ? 'flex' : 'none';
     }
 
     function switchTab(tabId) {

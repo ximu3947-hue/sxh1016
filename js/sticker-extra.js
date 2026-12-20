@@ -39,6 +39,10 @@
       var btn = document.querySelector('#user-sticker-picker .combo-tab-btn[data-tab="' + tab + '"]');
       if (btn) { btn.click(); }
     } catch (e) {}
+    /* 管理页（回复库 → 表情库）也同步重绘，否则导完还是一片空白 */
+    try {
+      if (typeof renderReplyLibrary === 'function') renderReplyLibrary();
+    } catch (e) {}
   }
 
   /* ============ 链接识别 ============ */
@@ -329,7 +333,9 @@
     btn.__e11ExtraBound = 1;
     btn.onclick = function (e) {
       if (e) { e.preventDefault(); e.stopPropagation(); }
-      openMenu();
+      var active = document.querySelector('#user-sticker-picker .combo-tab-btn.active');
+      var isPartnerTab = !!(active && active.dataset && active.dataset.tab === 'partner-sticker');
+      openMenu(isPartnerTab ? 'partner' : 'my');
     };
   }
 
