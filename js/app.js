@@ -64,7 +64,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (disclaimerModal) {
             const tourSeen = await safeAwait(localforage?.getItem(APP_PREFIX + 'tour_seen'), false);
             
-            if (!tourSeen) {
+            if (false && !tourSeen) {   /* 已跳过：不再自动弹「关于 & 声明」和首次引导 */
                 showModal(disclaimerModal);
                 
                 if (acceptDisclaimerBtn && !acceptDisclaimerBtn._bound) {
