@@ -21,10 +21,12 @@
   }
 
   function refresh() {
+    /* 表情面板的渲染函数是闭包内部的，只能靠点一下「我」这个 tab 来触发重绘 */
     try {
-      if (typeof renderComboContent === 'function') renderComboContent('my-sticker');
-      else if (typeof renderMyStickerLibrary === 'function') renderMyStickerLibrary();
+      var btn = document.querySelector('#user-sticker-picker .combo-tab-btn[data-tab="my-sticker"]');
+      if (btn) { btn.click(); return; }
     } catch (e) {}
+    try { if (typeof renderMyStickerLibrary === 'function') renderMyStickerLibrary(); } catch (e) {}
   }
 
   var IMG_EXT = ['png','jpg','jpeg','gif','webp','bmp','svg','avif'].join('|');
@@ -76,6 +78,88 @@
     r.readAsArrayBuffer(file);
   }
 
+
+  /* ---- 大图/图片包：先压小再入库 ---- */
+  function loadImg(src) {
+    return new Promise(function (res, rej) {
+      var i = new Image();
+      i.onload = function () { res(i); };
+      i.onerror = function () { rej(new Error('load fail')); };
+      i.src = src;
+    });
+  }
+
+  function shrinkOne(src, maxW, quality) {
+    if (!/^data:image\//i.test(src)) return Promise.resolve(src);
+    if (/^data:image\/gif/i.test(src)) return Promise.resolve(src);
+    return loadImg(src).then(function (img) {
+      var w = img.naturalWidth || img.width;
+      var h = img.naturalHeight || img.height;
+      if (!w || !h) return src;
+      if (w <= maxW && src.length < 30000) return src;
+      if (w > maxW) { h = Math.round(h * maxW / w); w = maxW; }
+      var c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      var ctx = c.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      var isPng = /^data:image\/png/i.test(src);
+      var out = isPng ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', quality || 0.78);
+      return out.length < src.length ? out : src;
+    }).catch(function () { return src; });
+  }
+
+  /* 从各种图片包 JSON 里抽出所有图片地址 */
+  function parseStickerJSON(obj) {
+    var out = [];
+    function pickArr(arr) {
+      arr.forEach(function (v) {
+        if (typeof v === 'string') { if (v) out.push(v); }
+        else if (v && typeof v === 'object') {
+          var s = v.url || v.src || v.data || v.value || v.image || v.dataUrl || v.base64;
+          if (typeof s === 'string' && s) out.push(s);
+        }
+      });
+    }
+    if (Array.isArray(obj)) { pickArr(obj); return out; }
+    if (!obj || typeof obj !== 'object') return out;
+    var known = ['stickers', 'myStickerLibrary', 'stickerLibrary', 'list', 'items', 'data', 'images', 'stickersList'];
+    for (var i = 0; i < known.length; i++) {
+      if (Array.isArray(obj[known[i]])) { pickArr(obj[known[i]]); if (out.length) return out; }
+    }
+    var vals = Object.keys(obj).map(function (k) { return obj[k]; });
+    if (vals.length && vals.every(function (v) { return Array.isArray(v); })) {
+      vals.forEach(pickArr);
+    }
+    return out;
+  }
+
+  /* 批量导入，带进度、逐张压缩 */
+  function importMany(urls, done) {
+    var arr = lib();
+    var have = {};
+    arr.forEach(function (s) { have[s] = 1; });
+    var added = 0, i = 0, total = urls.length;
+    if (!total) { done(0, 0); return; }
+    toast('开始处理 ' + total + ' 张，可能要一会儿…', 'info');
+    function step() {
+      if (i >= total) {
+        if (added) { save(); refresh(); }
+        done(added, total);
+        return;
+      }
+      var u = urls[i++];
+      if (!u || have[u]) { setTimeout(step, 0); return; }
+      shrinkOne(u, 240, 0.78).then(function (small) {
+        if (!have[small]) { have[small] = 1; arr.push(small); added++; }
+        if (i % 40 === 0) toast('处理中 ' + i + '/' + total, 'info');
+        setTimeout(step, 0);
+      });
+    }
+    step();
+  }
+
   function addUrls(urls) {
     var arr = lib();
     var have = {};
@@ -115,7 +199,7 @@
       inp = document.createElement('input');
       inp.type = 'file';
       inp.id = 'my-sticker-txt-input';
-      inp.accept = '.txt,.text,.csv,text/plain';
+      inp.accept = '.txt,.text,.csv,.json,text/plain,application/json';
       inp.style.display = 'none';
       document.body.appendChild(inp);
       inp.addEventListener('change', function (e) {
@@ -124,7 +208,21 @@
         if (!f) return;
         readTextAuto(f, function (err, text) {
           if (err) return toast('文件读取失败', 'error');
-          var urls = splitUrls(text);
+          var t = String(text || '').trim();
+          var urls = [];
+          if (t.charAt(0) === '{' || t.charAt(0) === '[') {
+            try {
+              var obj = JSON.parse(t);
+              urls = parseStickerJSON(obj);
+            } catch (e) { urls = []; }
+          }
+          if (!urls.length) urls = splitUrls(text);
+          if (urls.length) {
+            importMany(urls, function (n, total) {
+              toast(n ? '✓ 加了 ' + n + ' 个表情' : '这些表情都已经在库里了', n ? 'success' : 'warning');
+            });
+            return;
+          }
           if (!urls.length) {
             var head = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 46);
             toast('文件里没找到图片地址' + (head ? '，开头是：「' + head + '」' : '（文件是空的）'), 'error');
@@ -172,7 +270,7 @@
       if (inp) inp.click();
     }));
     sheet.appendChild(mkBtn('🔗', '粘贴图片链接', '一行一个，空格隔开也行', askUrls));
-    sheet.appendChild(mkBtn('📄', '导入 .txt 文件', '每行一个图片链接', pickTxt));
+    sheet.appendChild(mkBtn('📦', '导入 .txt / .json', '链接文本，或表情包 json', pickTxt));
 
     var cancel = document.createElement('button');
     cancel.type = 'button';
