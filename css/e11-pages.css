@@ -266,3 +266,69 @@
 .e11p-fish { text-align: center; padding: 20px 10px; }
 .e11p-fish .big { font-size: 44px; }
 .e11p-fish .mm { font-size: 30px; color: #c2a37a; font-family: Georgia, serif; margin: 12px 0; }
+
+/* 长按头像菜单 */
+.e11cm-mask {
+  position: fixed; inset: 0; z-index: 10005;
+  background: rgba(40,34,28,.42); backdrop-filter: blur(2px);
+  display: flex; align-items: center; justify-content: center; padding: 30px;
+  font-family: var(--font-family);
+}
+.e11cm {
+  width: 100%; max-width: 300px; background: #fffdfa;
+  border-radius: 18px; overflow: hidden;
+  animation: e11cmIn .18s ease;
+}
+@keyframes e11cmIn { from { transform: scale(.94); opacity: 0 } to { transform: scale(1); opacity: 1 } }
+.e11cm-h {
+  padding: 15px 18px 12px; font-size: 13px; color: #8d7d67;
+  border-bottom: 1px solid #f2e9db;
+}
+.e11cm-h span { color: #b7a894; margin-left: 6px; font-size: 11px; }
+.e11cm button {
+  width: 100%; border: 0; background: transparent;
+  padding: 14px 18px; text-align: left; font-size: 13.5px;
+  color: #4a4034; font-family: inherit;
+  border-bottom: 1px solid #f7f0e5;
+  display: flex; align-items: center; gap: 11px;
+}
+.e11cm button i { color: #c2a37a; font-size: 13px; width: 16px; text-align: center; }
+.e11cm button:active { background: #fbf5ea; }
+.e11cm button.cancel { justify-content: center; color: #a08b6f; border-bottom: 0; }
+
+/* 锁屏 */
+.e11-lock {
+  position: fixed; inset: 0; z-index: 10004;
+  background: radial-gradient(120% 80% at 50% 0%, #2a2621 0%, #14110e 70%);
+  display: flex; flex-direction: column; align-items: center;
+  padding: 60px 26px 32px; color: #f2ece2;
+  font-family: var(--font-family);
+}
+.e11-lock .tm {
+  font-family: Georgia, serif; font-size: 56px; letter-spacing: 2px; color: #fff;
+  text-shadow: 0 2px 20px rgba(255,255,255,.15);
+}
+.e11-lock .who { margin-top: 8px; font-size: 13px; color: #cfc4b4; letter-spacing: 2px; }
+.e11-lock .who small { display: block; font-size: 10.5px; color: #8d8378; margin-top: 4px; letter-spacing: 1px; }
+.e11-lock .dots { display: flex; gap: 14px; margin: 26px 0 8px; }
+.e11-lock .dots i {
+  width: 12px; height: 12px; border-radius: 50%;
+  border: 1.5px solid #8d8378; display: block;
+}
+.e11-lock .dots i.on { background: #f2ece2; border-color: #f2ece2; }
+.e11-lock .tip { font-size: 11px; color: #8d8378; height: 18px; letter-spacing: .5px; }
+.e11-lock .pad {
+  margin-top: auto; display: grid; grid-template-columns: repeat(3, 1fr);
+  gap: 16px 24px; width: 100%; max-width: 260px;
+}
+.e11-lock .pad button {
+  height: 62px; border-radius: 50%; border: 1px solid rgba(255,255,255,.14);
+  background: rgba(255,255,255,.05); color: #f2ece2;
+  font-size: 22px; font-family: Georgia, serif;
+}
+.e11-lock .pad button:active { background: rgba(255,255,255,.18); }
+.e11-lock .pad button.empty { border: 0; background: transparent; }
+.e11-lock .forgot {
+  margin-top: 18px; font-size: 10.5px; color: #7c7368; letter-spacing: .4px;
+  background: none; border: 0; font-family: inherit;
+}

@@ -197,10 +197,86 @@
     }
   };
 
+
+  /* 他的手机 · 锁屏 */
+  function phoneLock(onOk) {
+    var pin = get('phonePin', '1111');
+    var m = document.createElement('div');
+    m.className = 'e11-lock';
+    var off = parseFloat(get('partnerTzOffset', 6)) || 6;
+    var d = new Date(Date.now() + off * 3600000);
+    var tstr = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    m.innerHTML =
+      '<div class="tm">' + tstr + '</div>' +
+      '<div class="who">' + esc(hisName()) + '<small>手机屏幕已锁</small></div>' +
+      '<div class="dots"><i></i><i></i><i></i><i></i></div>' +
+      '<div class="tip" id="lk-tip">输入 4 位密码</div>' +
+      '<div class="pad" id="lk-pad"></div>' +
+      '<button class="forgot" id="lk-forgot">忘记密码？点这里重置</button>';
+    document.body.appendChild(m);
+
+    var buf = '';
+    var pad = m.querySelector('#lk-pad');
+    var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '←'];
+    keys.forEach(function (k) {
+      var b = document.createElement('button');
+      if (k === '') { b.className = 'empty'; b.disabled = true; }
+      b.textContent = k;
+      b.onclick = function () { press(k); };
+      pad.appendChild(b);
+    });
+    function draw() {
+      m.querySelectorAll('.dots i').forEach(function (i, n) {
+        i.className = n < buf.length ? 'on' : '';
+      });
+    }
+    function press(k) {
+      if (k === '←') { buf = buf.slice(0, -1); draw(); return; }
+      if (buf.length >= 4) return;
+      buf += k; draw();
+      if (buf.length === 4) {
+        setTimeout(function () {
+          if (buf === pin) {
+            m.remove();
+            set('phoneUnlocked', ymd(new Date()));
+            toast('解开了');
+            onOk();
+          } else {
+            m.querySelector('#lk-tip').textContent = '密码不对，他改了';
+            buf = ''; draw();
+            setTimeout(function () {
+              var tp = m.querySelector('#lk-tip');
+              if (tp) tp.textContent = '输入 4 位密码';
+            }, 1600);
+          }
+        }, 260);
+      }
+    }
+    m.querySelector('#lk-forgot').onclick = function () {
+      set('phonePin', '1111');
+      toast('密码重置成 1111 了');
+      m.querySelector('#lk-tip').textContent = '密码改成 1111 了';
+    };
+    var closer = function () { if (document.body.contains(m)) m.remove(); };
+    m.__close = closer;
+  }
+
+  function ymd(d) {
+    return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+  }
+
   /* 他的手机（相册） */
   PAGES.phone = {
     title: '他的手机',
     render: function (root) {
+      if (get('phoneUnlocked', '') !== ymd(new Date())) {
+        root.innerHTML = '<div class="e11p-empty"><i class="fas fa-lock"></i><p>他的手机锁着<br>要解开吗</p></div>' +
+          '<div class="e11p-pad"><button class="e11p-btn wide" id="ph-unlock">解锁他的手机</button></div>';
+        root.querySelector('#ph-unlock').onclick = function () {
+          phoneLock(function () { refresh(); });
+        };
+        return;
+      }
       var photos = get('phonePhotos', []) || [];
       root.innerHTML =
         '<div class="e11p-pad"><div class="e11p-sub">他的相册 · ' + photos.length + ' 张</div></div>' +
