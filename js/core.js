@@ -1681,6 +1681,7 @@ if (partnerPersonas && partnerPersonas.length > 0 && Math.random() < 0.3) {
                         const picked = replyPool[Math.floor(Math.random() * replyPool.length)];
                         if (picked && String(picked).trim()) {
                             replyText = String(picked).trim();
+                            try { if (window._repBump) window._repBump(replyText); } catch (e) {}
                             break;
                         }
                     }

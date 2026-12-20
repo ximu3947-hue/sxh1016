@@ -29,6 +29,7 @@ let _batchSelectedIndices = new Set();
 let _batchModeActive = false;
 let _batchModeTarget = 'custom'; // 'custom' or 'stickers' (depends on currentSubTab when batch mode enabled)
 let _searchVisible = false;
+let _sortByUse = false;
 let _searchQuery = '';
 let _searchDebounceTimer = null;
 let _activeGroupFilter = null; 
@@ -439,6 +440,10 @@ function _renderModernToolbar() {
             <button class="toolbar-icon-btn" id="tb-dedup-btn" title="一键去重">
                 ${ICONS.dedup}
             </button>
+            ${currentSubTab === 'custom' ? `
+            <button class="toolbar-icon-btn ${_sortByUse ? 'active' : ''}" id="tb-sort-use-btn" title="按使用次数排序">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9"/><path d="M4 12h6"/><path d="M4 17h3"/><path d="M17 5v13"/><path d="M13.5 14.5L17 18l3.5-3.5"/></svg>
+            </button>` : ''}
             ${currentSubTab === 'custom' || currentSubTab === 'pokes' || currentSubTab === 'statuses' ? `
             <button class="toolbar-icon-btn" id="tb-clean-junk-btn" title="清理图片乱码">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4.5A1.5 1.5 0 0 1 9.5 3h5A1.5 1.5 0 0 1 16 4.5V6"/><path d="M5.5 6l1 13.2A1.8 1.8 0 0 0 8.3 21h7.4a1.8 1.8 0 0 0 1.8-1.8L18.5 6"/></svg>
@@ -517,6 +522,11 @@ function _renderModernToolbar() {
 
     toolbar.querySelector('#tb-dedup-btn')?.addEventListener('click', _runDedup);
     toolbar.querySelector('#tb-clean-junk-btn')?.addEventListener('click', _cleanImageJunk);
+    toolbar.querySelector('#tb-sort-use-btn')?.addEventListener('click', () => {
+        _sortByUse = !_sortByUse;
+        renderReplyLibrary();
+        if (_sortByUse) showNotification('已按使用次数从高到低排序', 'info');
+    });
     toolbar.querySelector('#tb-import-btn')?.addEventListener('click', () => document.getElementById('import-replies-input')?.click());
     toolbar.querySelector('#tb-export-btn')?.addEventListener('click', _showExportUI);
 
@@ -580,6 +590,9 @@ function _renderModernToolbar() {
 }
 
 function _renderCardViewWithGroups(list, items) {
+    if (_sortByUse && typeof window._repGet === 'function') {
+        items = items.slice().sort((a, b) => (window._repGet(b) || 0) - (window._repGet(a) || 0));
+    }
     const ctx = _getGroupCtx();
     const groups = ctx.groups;
     const sourceItems = ctx.items;
@@ -600,9 +613,12 @@ function _renderCardViewWithGroups(list, items) {
 
         const inGroup = new Set();
         groups.forEach(g => {
-            const groupItems = (g.items || [])
+            let groupItems = (g.items || [])
                 .map(t => ({ text: t, idx: sourceItems.indexOf(t) }))
                 .filter(x => x.idx >= 0 && items.includes(x.text));
+            if (_sortByUse && typeof window._repGet === 'function') {
+                groupItems = groupItems.slice().sort((a, b) => (window._repGet(b.text) || 0) - (window._repGet(a.text) || 0));
+            }
             groupItems.forEach(x => inGroup.add(x.idx));
             _renderGroupBlock(list, g, groupItems, disabledSet);
         });
@@ -772,6 +788,16 @@ function _createCard(item, index, disabledSet) {
         </span>`;
     })();
 
+    const useCount = (typeof window._repGet === 'function') ? window._repGet(item) : 0;
+    const useBadge = useCount > 0
+        ? `<span style="
+            display:inline-flex;align-items:center;gap:3px;
+            padding:1px 7px;border-radius:10px;font-size:10px;
+            background:var(--secondary-bg);color:var(--text-secondary);
+            border:1px solid var(--border-color);margin-top:5px;margin-left:5px;flex-shrink:0;
+        ">💬 ${useCount}</span>`
+        : '';
+
     const itemParts = item.split('|');
     const displayText = itemParts.length > 1
         ? `<span style="font-size:13px;">${itemParts[0]}</span><span style="font-size:11px;opacity:0.6;display:block;margin-top:1px;">${itemParts[1]}</span>`
@@ -789,7 +815,7 @@ function _createCard(item, index, disabledSet) {
             </div>
             <div style="flex:1;min-width:0;${isDisabled ? 'opacity:0.4;' : ''}">
                 ${displayText}
-                ${groupBadge}
+                ${groupBadge}${useBadge}
             </div>
         `;
         div.addEventListener('click', () => {
@@ -803,7 +829,7 @@ function _createCard(item, index, disabledSet) {
     div.innerHTML = `
         <div style="flex:1;min-width:0;${isDisabled ? 'opacity:0.4;text-decoration:line-through;' : ''}">
             ${displayText}
-            ${groupBadge}
+            ${groupBadge}${useBadge}
         </div>
         <div class="rl-card-actions">
             <button class="rl-act-btn ${isDisabled ? 'active' : ''}" data-action="disable" title="${isDisabled ? '启用' : '屏蔽'}">
