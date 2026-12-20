@@ -1750,6 +1750,36 @@ function _cardText(v) {
     return '';
 }
 
+/* 数组里夹着 "# 标题" 行时，按标题切分成组 */
+function _fromHeadingArray(list) {
+    const HEAD = /^#{1,3}\s+([^#][^。！？!?]{0,23})$/;
+    const groups = [], flat = [], pre = [];
+    const seen = new Set();
+    let cur = null, hit = 0;
+    for (const raw of list) {
+        const t = String(raw == null ? '' : raw).trim();
+        if (!t) continue;
+        const m = t.match(HEAD);
+        if (m) {
+            const name = m[1].trim();
+            if (name) { cur = { name: name, color: '#868E96', items: [] }; groups.push(cur); hit++; continue; }
+        }
+        const card = _cardText(raw);
+        if (!card) continue;
+        if (seen.has(card)) continue;          /* 全局只留第一次出现，组内也跟着去重 */
+        seen.add(card);
+        flat.push(card);
+        if (cur) cur.items.push(card); else pre.push(card);
+    }
+    const out = { customReplies: flat };
+    const valid = groups.filter(g => g.items.length);
+    if (hit && valid.length) {
+        if (pre.length) valid.unshift({ name: '未分类', color: '#868E96', items: pre });
+        out.customReplyGroups = valid.map(g => ({ name: g.name, color: g.color, items: g.items }));
+    }
+    return out;
+}
+
 function _pickArray(obj, names) {
     for (const n of names) {
         const v = obj[n];
@@ -1779,12 +1809,23 @@ function _normalizeImportData(data) {
                        'customReplyGroups','customPokeGroups','customStatusGroups','disabledDefaultReplies',
                        'announcementConfig','announcementText','announcementStatusPool'];
     if (!Array.isArray(data) && typeof data === 'object' &&
-        knownKeys.some(k => data[k] !== undefined && data[k] !== null)) return data;
+        knownKeys.some(k => data[k] !== undefined && data[k] !== null)) {
+        /* 本站格式也要看一眼：字卡里夹着 "# 标题" 行的话，照样按标题分组 */
+        const arr = data.customReplies;
+        if (Array.isArray(arr) && arr.some(x => typeof x === 'string' && /^#{1,3}\s+\S/.test(x.trim()))) {
+            const hd = _fromHeadingArray(arr);
+            if (hd.customReplyGroups && hd.customReplyGroups.some(g => g.name !== '未分类')) {
+                data.customReplies = hd.customReplies;
+                data.customReplyGroups = hd.customReplyGroups;
+            }
+        }
+        return data;
+    }
 
     /* 2) 顶层是数组 */
     if (Array.isArray(data)) {
         const allStr = data.every(x => typeof x === 'string');
-        if (allStr) return { customReplies: _dedupeCards(data) };
+        if (allStr) return _fromHeadingArray(data);
 
         /* [{name:'组名', items:[...]}] 这种分组结构 */
         const looksGrouped = data.every(x => x && typeof x === 'object' &&
