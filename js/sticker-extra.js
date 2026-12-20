@@ -195,6 +195,27 @@
     };
   }
 
+
+  /* ===== 表情库管理页（齿轮进入）里的「导入 / 添加」也接管 ===== */
+  function inStickerTab() {
+    try {
+      var el = document.querySelector('#custom-replies-modal .reply-tab-btn.active');
+      if (el && el.dataset && el.dataset.id === 'stickers') return true;
+      if (typeof currentSubTab !== 'undefined' && currentSubTab === 'stickers') return true;
+    } catch (e) {}
+    return false;
+  }
+
+  document.addEventListener('click', function (e) {
+    if (!inStickerTab()) return;
+    var t = e.target && e.target.closest ? e.target.closest('#tb-import-btn, #add-custom-reply') : null;
+    if (!t) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+    openMenu();
+  }, true);
+
   window.e11AddStickerMenu = openMenu;
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
   else bind();
