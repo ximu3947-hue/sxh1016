@@ -10,10 +10,6 @@ body.e11-skin .empty-state {
   --border-color: #f6e2e8;
   --header-bg: #ffffff;
   --header-bg-rgb: 255, 255, 255;
-  --message-received-bg: #ffffff;
-  --message-received-text: #5a3b3b;
-  --message-sent-bg: #ffe1e9;
-  --message-sent-text: #5a3b3b;
   --accent-color: #f19bb3;
   --accent-color-rgb: 241, 155, 179;
   --input-area-bg: #fff7f9;
@@ -131,20 +127,14 @@ body.e11-skin .header-actions .action-btn {
 /* ---- 气泡 ---- */
 body.e11-skin .message.sent,
 body.e11-skin .message-sent {
-  background: #ffe1e9 !important;
-  color: #5a3b3b !important;
-  border: 2px solid #f5a9bd !important;
+  border: 1.5px solid #b1915f;
   border-radius: 20px 20px 6px 20px !important;
-  box-shadow: 0 2px 0 rgba(245,169,189,.25) !important;
   overflow: visible !important;
 }
 body.e11-skin .message.received,
 body.e11-skin .message-received {
-  background: #ffffff !important;
-  color: #5a3b3b !important;
-  border: 2px solid #5a3b3b !important;
+  border: 1.5px solid #cfcfcf;
   border-radius: 20px 20px 20px 6px !important;
-  box-shadow: 0 2px 0 rgba(90,59,59,.10) !important;
   overflow: visible !important;
 }
 body.e11-skin .message {
@@ -167,11 +157,11 @@ body.e11-skin .message-sent::after {
   z-index: 1;
 }
 body.e11-skin .message-received::before,
-body.e11-skin .message.received::before { left: 12px; background: #5a3b3b; }
+body.e11-skin .message.received::before { left: 12px; background: #cfcfcf; }
 body.e11-skin .message-received::after,
-body.e11-skin .message.received::after { right: 12px; background: #5a3b3b; }
-body.e11-skin .message-sent::before { left: 12px; background: #f5a9bd; }
-body.e11-skin .message-sent::after { right: 12px; background: #f5a9bd; }
+body.e11-skin .message.received::after { right: 12px; background: #cfcfcf; }
+body.e11-skin .message-sent::before { left: 12px; background: #b1915f; }
+body.e11-skin .message-sent::after { right: 12px; background: #b1915f; }
 body.e11-skin .message-image-bubble-none::before,
 body.e11-skin .message-image-bubble-none::after { display: none !important; }
 
