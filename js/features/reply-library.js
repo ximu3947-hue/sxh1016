@@ -439,6 +439,10 @@ function _renderModernToolbar() {
             <button class="toolbar-icon-btn" id="tb-dedup-btn" title="一键去重">
                 ${ICONS.dedup}
             </button>
+            ${currentSubTab === 'custom' || currentSubTab === 'pokes' || currentSubTab === 'statuses' ? `
+            <button class="toolbar-icon-btn" id="tb-clean-junk-btn" title="清理图片乱码">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4.5A1.5 1.5 0 0 1 9.5 3h5A1.5 1.5 0 0 1 16 4.5V6"/><path d="M5.5 6l1 13.2A1.8 1.8 0 0 0 8.3 21h7.4a1.8 1.8 0 0 0 1.8-1.8L18.5 6"/></svg>
+            </button>` : ''}
             <div style="flex:1;"></div>
             ${canBatch ? `
             <button class="toolbar-icon-btn ${_batchModeActive ? 'active' : ''}" id="tb-batch-btn" title="${_batchModeActive ? '退出批量' : '批量管理'}">
@@ -512,6 +516,7 @@ function _renderModernToolbar() {
     }
 
     toolbar.querySelector('#tb-dedup-btn')?.addEventListener('click', _runDedup);
+    toolbar.querySelector('#tb-clean-junk-btn')?.addEventListener('click', _cleanImageJunk);
     toolbar.querySelector('#tb-import-btn')?.addEventListener('click', () => document.getElementById('import-replies-input')?.click());
     toolbar.querySelector('#tb-export-btn')?.addEventListener('click', _showExportUI);
 
@@ -982,6 +987,46 @@ function _batchToggleDisableStickers() {
     _saveDisabledStickerItemsSet(set);
     _batchSelectedIndices.clear();
     renderReplyLibrary();
+}
+
+/* 清理误导入的图片 base64：这些条目是表情包被当成字卡吃进来的，会拖慢整个页面 */
+function _isImageJunk(v) {
+    if (typeof v !== 'string') return false;
+    if (/^data:image\//i.test(v)) return true;
+    if (v.length > 3000 && v.indexOf('base64,') > -1) return true;
+    return false;
+}
+
+function _cleanImageJunk() {
+    let removed = 0;
+
+    const before = customReplies.length;
+    customReplies = customReplies.filter(v => !_isImageJunk(v));
+    removed += before - customReplies.length;
+
+    [window.customReplyGroups, window.customPokeGroups, window.customStatusGroups].forEach(list => {
+        if (!Array.isArray(list)) return;
+        list.forEach(g => {
+            if (!g || !Array.isArray(g.items)) return;
+            const b = g.items.length;
+            g.items = g.items.filter(v => !_isImageJunk(v));
+            removed += b - g.items.length;
+        });
+    });
+
+    [customPokes, customStatuses, customMottos].forEach(arr => {
+        if (!Array.isArray(arr)) return;
+        const b = arr.length;
+        const kept = arr.filter(v => !_isImageJunk(v));
+        if (Array.isArray(arr)) { arr.length = 0; kept.forEach(v => arr.push(v)); }
+        removed += b - arr.length;
+    });
+
+    if (!removed) return showNotification('没有找到图片乱码，不用清理', 'info');
+
+    throttledSaveData();
+    renderReplyLibrary();
+    showNotification(`🧹 删掉了 ${removed} 条图片乱码，页面会流畅很多`, 'success');
 }
 
 function _runDedup() {
