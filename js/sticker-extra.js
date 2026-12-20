@@ -27,12 +27,61 @@
     } catch (e) {}
   }
 
+  var IMG_EXT = /\.(png|jpe?g|gif|webp|bmp|svg|avif)(\?[^\s]*)?$/i;
+
+  /* 尽可能从一段文字里抽出图片地址：http、data:image、以及不带协议的域名路径 */
   function splitUrls(text) {
-    return String(text || '')
-      .replace(/\uFEFF/g, '')
-      .split(/[\s,;，；、|]+/)
-      .map(function (s) { return s.trim(); })
-      .filter(function (s) { return /^https?:\/\//i.test(s); });
+    var src = String(text || '').replace(/\uFEFF/g, '').replace(/\r\n?/g, '\n');
+    var out = [], seen = {};
+
+    function push(u) {
+      u = String(u || '').trim().replace(/[)）\]】,，;；>»"'`]+$/g, '');
+      if (!u || seen[u]) return;
+      seen[u] = 1;
+      out.push(u);
+    }
+
+    src.split('\n').forEach(function (line) {
+      var t = line.trim();
+      if (!t) return;
+
+      /* 整行就是一个地址（链接里可能带空格，先整行试） */
+      if (/^data:image\//i.test(t)) return push(t);
+      if (/^https?:\/\/\S+$/i.test(t)) return push(t);
+
+      /* 一行多段：按空白和常见分隔符切 */
+      t.split(/[\s,;，；、|]+/).forEach(function (p) {
+        if (!p) return;
+        if (/^https?:\/\//i.test(p)) return push(p);
+        if (/^data:image\//i.test(p)) return push(p);
+        /* 不带协议的：img.xxx.com/a/b.jpg */
+        if (/^[\w-]+(\.[\w-]+)+\//.test(p) && IMG_EXT.test(p)) return push('https://' + p);
+      });
+    });
+
+    return out;
+  }
+
+  /* 自动识别编码读文本（手机导出的 txt 有时是 UTF-16） */
+  function readTextAuto(file, cb) {
+    var r = new FileReader();
+    r.onload = function () {
+      try {
+        var buf = r.result;
+        var u8 = new Uint8Array(buf);
+        var txt;
+        if (u8.length > 1 && u8[0] === 0xFF && u8[1] === 0xFE) {
+          txt = new TextDecoder('utf-16le').decode(buf);
+        } else if (u8.length > 1 && u8[0] === 0xFE && u8[1] === 0xFF) {
+          txt = new TextDecoder('utf-16be').decode(buf);
+        } else {
+          txt = new TextDecoder('utf-8').decode(buf);
+        }
+        cb(null, txt);
+      } catch (e) { cb(e); }
+    };
+    r.onerror = function () { cb(new Error('文件读取失败')); };
+    r.readAsArrayBuffer(file);
   }
 
   function addUrls(urls) {
@@ -81,15 +130,17 @@
         var f = e.target.files && e.target.files[0];
         inp.value = '';
         if (!f) return;
-        var reader = new FileReader();
-        reader.onload = function (ev) {
-          var urls = splitUrls(ev.target.result);
-          if (!urls.length) return toast('这个文件里没有找到链接', 'error');
+        readTextAuto(f, function (err, text) {
+          if (err) return toast('文件读取失败', 'error');
+          var urls = splitUrls(text);
+          if (!urls.length) {
+            var head = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 46);
+            toast('文件里没找到图片地址' + (head ? '，开头是：「' + head + '」' : '（文件是空的）'), 'error');
+            return;
+          }
           var n = addUrls(urls);
-          toast(n ? '✓ 从文件里加了 ' + n + ' 个表情' : '文件里的链接都已经在库里了', n ? 'success' : 'warning');
-        };
-        reader.onerror = function () { toast('文件读取失败', 'error'); };
-        reader.readAsText(f, 'UTF-8');
+          toast(n ? '✓ 从文件里加了 ' + n + ' 个表情' : '文件里的地址都已经在库里了', n ? 'success' : 'warning');
+        });
       });
     }
     inp.click();
