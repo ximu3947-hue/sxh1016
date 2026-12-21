@@ -17,16 +17,7 @@ body.e11-skin .empty-state {
   --primary-bg-rgb: 255, 247, 249;
 }
 
-/* 背景星星 */
-body.e11-skin .main-chat-area,
-body.e11-skin #chat-container {
-  background-color: #fff8fa;
-  background-image:
-    radial-gradient(circle at 18% 22%, rgba(240,190,210,.28) 0 2px, transparent 2px),
-    radial-gradient(circle at 76% 62%, rgba(240,190,210,.24) 0 2px, transparent 2px),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='90' viewBox='0 0 120 120'%3E%3Cpath d='M30 18l3.2 7.2 7.8.7-5.9 5.2 1.8 7.6L30 34.8l-6.9 3.9 1.8-7.6-5.9-5.2 7.8-.7z' fill='%23f2cdd8' fill-opacity='.38'/%3E%3Cpath d='M86 62l2.6 5.8 6.3.6-4.8 4.2 1.5 6.1L86 75.6l-5.6 3.1 1.5-6.1-4.8-4.2 6.3-.6z' fill='%23f2cdd8' fill-opacity='.30'/%3E%3C/svg%3E");
-  background-size: auto, auto, 78px 78px;
-}
+/* 聊天背景：保持原样，不加任何背景图 */
 
 /* ---- 顶栏 ---- */
 body.e11-skin .header {
@@ -124,46 +115,7 @@ body.e11-skin .header-actions .action-btn {
   background-repeat: repeat-x;
 }
 
-/* ---- 气泡 ---- */
-body.e11-skin .message.sent,
-body.e11-skin .message-sent {
-  border: 1.5px solid #b1915f;
-  border-radius: 20px 20px 6px 20px !important;
-  overflow: visible !important;
-}
-body.e11-skin .message.received,
-body.e11-skin .message-received {
-  border: 1.5px solid #cfcfcf;
-  border-radius: 20px 20px 20px 6px !important;
-  overflow: visible !important;
-}
-body.e11-skin .message {
-  padding: 11px 15px !important;
-  min-width: 56px;
-  font-size: 14.5px;
-  line-height: 1.62;
-}
-/* 小熊耳朵 */
-body.e11-skin .message-received::before,
-body.e11-skin .message-received::after,
-body.e11-skin .message.received::before,
-body.e11-skin .message.received::after,
-body.e11-skin .message-sent::before,
-body.e11-skin .message-sent::after {
-  content: '';
-  position: absolute;
-  top: -5px;
-  width: 9px; height: 9px; border-radius: 50%;
-  z-index: 1;
-}
-body.e11-skin .message-received::before,
-body.e11-skin .message.received::before { left: 12px; background: #cfcfcf; }
-body.e11-skin .message-received::after,
-body.e11-skin .message.received::after { right: 12px; background: #cfcfcf; }
-body.e11-skin .message-sent::before { left: 12px; background: #b1915f; }
-body.e11-skin .message-sent::after { right: 12px; background: #b1915f; }
-body.e11-skin .message-image-bubble-none::before,
-body.e11-skin .message-image-bubble-none::after { display: none !important; }
+/* ---- 气泡：完全保持原样，不做任何改动 ---- */
 
 /* 名字标签 */
 .e11-sender-tag {
